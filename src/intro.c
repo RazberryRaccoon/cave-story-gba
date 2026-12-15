@@ -52,6 +52,10 @@ void intro_main() {
 	//vdp_puts(VDP_PLAN_A, "Studio Pixel Presents", 10, 8);
 
 	uint16_t timer = 0;
+	// The map was drawn around where the camera was before the intro's script placed the
+	// player. When the camera lands somewhere new, draw the map again around it, or a
+	// column at the edge stays blank (the "missing block" by the throne room floor).
+	int32_t drawn_x = camera.x, drawn_y = camera.y;
 	//oldstate = 0;
 	bool canvas_init = false;
 	while(++timer <= 400 && !joy_pressed(BUTTON_C) && !joy_pressed(BUTTON_START)) {
@@ -78,6 +82,11 @@ void intro_main() {
 		int32_t cam_locked_y = player.y + pixel_to_sub(140);
 		
 		camera_set_position(cam_locked_x, cam_locked_y);
+		if(sub_to_tile(camera.x) != sub_to_tile(drawn_x) || sub_to_tile(camera.y) != sub_to_tile(drawn_y)) {
+			drawn_x = camera.x;
+			drawn_y = camera.y;
+			stage_draw_screen();
+		}
 
 		vdp_hscroll(VDP_PLAN_A, -sub_to_pixel(camera.x) + SCREEN_HALF_W + 8);
 		vdp_vscroll(VDP_PLAN_A, sub_to_pixel(camera.y) - SCREEN_HALF_H - 8);
