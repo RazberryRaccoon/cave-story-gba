@@ -606,16 +606,16 @@ void weapon_fire_blade(Weapon *w) {
 	b->sprite.attr = TILE_ATTR(PAL0,0,0,player.dir,sheets[w->sheet].index);
 	b->dir = FIREDIR;
 	if(b->dir == UP) {
-		if(b->level == 3) TILES_QUEUE(SPR_TILES(&SPR_BladeB3k, 0, 1), b->sprite.attr, 9);
+		if(b->level == 3) TILES_QUEUE(SPR_TILES(&SPR_BladeB3k, 0, 1), sheets[w->sheet].index, 9);
 		b->x_speed = 0;
 		b->y_speed = -0x800;
 	} else if(b->dir == DOWN) {
-		if(b->level == 3) TILES_QUEUE(SPR_TILES(&SPR_BladeB3k, 0, 2), b->sprite.attr, 9);
+		if(b->level == 3) TILES_QUEUE(SPR_TILES(&SPR_BladeB3k, 0, 2), sheets[w->sheet].index, 9);
 		b->x_speed = 0;
 		b->y_speed = 0x800;
 	} else {
 		if(b->level == 3) {
-			TILES_QUEUE(SPR_TILES(&SPR_BladeB3k, 0, 0), b->sprite.attr, 9);
+			TILES_QUEUE(SPR_TILES(&SPR_BladeB3k, 0, 0), sheets[w->sheet].index, 9);
 			if(b->dir == RIGHT) sprite_hflip(b->sprite, 1);
 		}
 		// Spawn slightly behind the player
@@ -1104,6 +1104,33 @@ void bullet_update_bubbler(Bullet *b) {
 	if(!--b->ttl) effect_create_misc(EFF_BUBB_POP, b->x >> CSF, b->y >> CSF, FALSE);
 }
 
+// The level 2 and 3 swords are 24x24, which the GBA can't draw as one sprite. rescomp
+// split each frame into GBA-sized pieces (16x16, 8x16, 16x8, 8x8) and stored the tiles
+// piece by piece, so draw them the same way: one hardware sprite per piece, mirrored
+// inside the 24x24 box when the sword is flipped. (Drawn as a single 32x8 sprite before,
+// only a scrambled top strip showed.)
+static void blade_draw_pieces(const Bullet *b) {
+	const SpriteDefinition *def = b->level == 2 ? &SPR_BladeB2 : &SPR_BladeB3k;
+	const AnimationFrame *f = def->animations[0]->frames[0];
+	uint16_t attr = b->sprite.attr;
+	uint8_t hf = (attr >> 11) & 1, vf = (attr >> 12) & 1;
+	uint16_t tile = attr & 0x7FF;
+	for(uint16_t i = 0; i < f->numSprite; i++) {
+		const VDPSpriteInf *in = f->vdpSpritesInf[i];
+		int16_t w = (((in->size >> 2) & 3) + 1) << 3;
+		int16_t h = ((in->size & 3) + 1) << 3;
+		VDPSprite piece = {
+			.size = in->size,
+			.attr = (attr & ~0x7FF) | tile,
+		};
+		// b->sprite.x/y already carry sprite_pos's 0x80 offset
+		piece.x = b->sprite.x + (hf ? f->w - (in->x + w) : in->x);
+		piece.y = b->sprite.y + (vf ? f->h - (in->y + h) : in->y);
+		vdp_sprite_add(&piece);
+		tile += in->numTile;
+	}
+}
+
 void bullet_update_blade(Bullet *b) {
 	b->ttl--;
 	if(b->level == 3) {
@@ -1194,6 +1221,8 @@ void bullet_update_blade(Bullet *b) {
 	if(b->level > 1) {
 		b->sprite.x -= 4;
 		b->sprite.y -= 4;
+		blade_draw_pieces(b);
+		return;
 	}
 	vdp_sprite_add(&b->sprite);
 }
